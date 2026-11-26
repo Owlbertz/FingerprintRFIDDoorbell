@@ -328,7 +328,8 @@ NewFinger FingerprintManager::enrollFinger(int id, String name)
 
     // OK success!
 
-    newFinger.returnCode = finger.image2Tz(nTimes);
+    uint8_t image2TzCommand[] = {FINGERPRINT_IMAGE2TZ, (uint8_t)nTimes};
+    newFinger.returnCode = sendCommand(image2TzCommand, sizeof(image2TzCommand), slowCommandTimeoutMs);
     switch (newFinger.returnCode)
     {
     case FINGERPRINT_OK:
@@ -358,7 +359,8 @@ NewFinger FingerprintManager::enrollFinger(int id, String name)
   Serial.print("Creating model for #");
   Serial.println(id);
 
-  newFinger.returnCode = finger.createModel();
+  uint8_t createModelCommand[] = {FINGERPRINT_REGMODEL};
+  newFinger.returnCode = sendCommand(createModelCommand, sizeof(createModelCommand), slowCommandTimeoutMs);
   if (newFinger.returnCode == FINGERPRINT_OK)
   {
     Serial.println("Prints matched!");
@@ -381,7 +383,8 @@ NewFinger FingerprintManager::enrollFinger(int id, String name)
 
   Serial.print("ID ");
   Serial.println(id);
-  newFinger.returnCode = finger.storeModel(id);
+  uint8_t storeModelCommand[] = {FINGERPRINT_STORE, 0x01, (uint8_t)(id >> 8), (uint8_t)(id & 0xFF)};
+  newFinger.returnCode = sendCommand(storeModelCommand, sizeof(storeModelCommand), slowCommandTimeoutMs);
   if (newFinger.returnCode == FINGERPRINT_OK)
   {
     Serial.println("Stored!");
@@ -605,6 +608,26 @@ uint8_t FingerprintManager::readNotepad(uint8_t pageNumber, char *text, uint8_t 
     }
   }
 
+  return packet.data[0];
+}
+
+// Same as the library's internal command handling, but with a configurable timeout for the sensor's answer.
+uint8_t FingerprintManager::sendCommand(uint8_t *data, uint16_t length, uint16_t timeoutMs)
+{
+  // discard stale bytes (e.g. a late answer to a previous command that ran into a timeout), otherwise we would read it as answer to this command
+  while (mySerial.available())
+    mySerial.read();
+
+  Adafruit_Fingerprint_Packet packet(FINGERPRINT_COMMANDPACKET, length, data);
+  finger.writeStructuredPacket(packet);
+  uint8_t rc = finger.getStructuredPacket(&packet, timeoutMs);
+  if (rc != FINGERPRINT_OK)
+  {
+    notifyClients(String("Sensor command 0x") + String(data[0], HEX) + (rc == FINGERPRINT_TIMEOUT ? String(" got no answer within ") + timeoutMs + " ms" : String(" got an invalid answer")));
+    return FINGERPRINT_PACKETRECIEVEERR;
+  }
+  if (packet.type != FINGERPRINT_ACKPACKET)
+    return FINGERPRINT_PACKETRECIEVEERR;
   return packet.data[0];
 }
 

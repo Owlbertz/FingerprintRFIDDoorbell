@@ -16,6 +16,10 @@
 */
 const int touchRingPin = 5; // touch/wakeup pin connected to fingerprint sensor
 
+// The Adafruit library waits max. 1s (DEFAULTTIMEOUT) for an answer of the sensor. Some enrollment commands (especially
+// combining 5 samples into one model) can take longer on the R503, which results in a communication error (code 1).
+const uint16_t slowCommandTimeoutMs = 5000;
+
 enum class ScanResult
 {
   noFinger,
@@ -60,6 +64,7 @@ private:
   void disconnect();
   uint8_t writeNotepad(uint8_t pageNumber, const char *text, uint8_t length);
   uint8_t readNotepad(uint8_t pageNumber, char *text, uint8_t length);
+  uint8_t sendCommand(uint8_t *data, uint16_t length, uint16_t timeoutMs);
 
 public:
   bool connected;
